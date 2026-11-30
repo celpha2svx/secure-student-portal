@@ -38,15 +38,29 @@ document.addEventListener('click', e => {
     }
 });
 
-// --- 3. REGISTRATION ---
+// --- 3. REGISTRATION (With Auto-Generated Realistic Data) ---
 document.getElementById('form-register').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button');
-    btn.textContent = "Encrypting..."; btn.disabled = true;
+    btn.textContent = "Generating & Encrypting..."; btn.disabled = true;
 
-    const username = document.getElementById('r-user').value;
+    const username = document.getElementById('r-user').value; // Matric Number
     const password = document.getElementById('r-pass').value;
-    const plaintextData = document.getElementById('r-fee').value;
+    
+    // Generate realistic student data
+    const studentData = {
+        fullName: "AJAYI REBECCA",
+        department: "ND (COMPUTER SCIENCE) FULL TIME",
+        session: "2025/2026",
+        semester: "SECOND SEMESTER",
+        level: "ND 2",
+        feesStatus: "PAID COMPLETE",
+        courseReg: "REGISTERED",
+        hostelStatus: "NOT APPLIED"
+    };
+    
+    // We encrypt the entire JSON object
+    const plaintextData = JSON.stringify(studentData);
 
     try {
         const t0 = performance.now();
@@ -74,7 +88,7 @@ document.getElementById('form-register').addEventListener('submit', async (e) =>
         if (result.success) {
             document.getElementById('auth-result').innerHTML = `
                 <div class="msg ok" style="margin-top:20px">
-                    <b>✓ Registration Successful.</b> Server stored the ciphertext and verifier. The plaintext was never sent.
+                    <b>✓ Registration Successful.</b> Student profile generated and fully encrypted.
                 </div>`;
             e.target.reset();
         } else {
@@ -124,40 +138,77 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
             const plaintextBuffer = await crypto.subtle.decrypt(
                 { name: 'AES-GCM', iv: unhex(loginData.iv) }, key, unhex(loginData.encrypted_data)
             );
-            const plaintext = dec.decode(plaintextBuffer);
+            
+            // Decode the JSON object
+            const studentData = JSON.parse(dec.decode(plaintextBuffer));
 
+            // Render the new YABATECH-style Dashboard
             document.getElementById('dash-body').innerHTML = `
-            <div class="card" style="margin-bottom:24px;background:linear-gradient(145deg, var(--surface), var(--bg));border-color:var(--border-strong)">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:20px">
-                <div>
-                    <h2 style="margin:0 0 8px;font-size:22px;font-weight:600">Welcome, Student</h2>
-                    <p style="margin:0;color:var(--text-2);font-size:14px">Matriculation: <span class="mono" style="display:inline-block;margin:0;padding:2px 8px;border:none;background:var(--surface-2);border-radius:6px;color:var(--text)">${esc(username)}</span></p>
-                    <p style="margin:6px 0 0;color:var(--text-2);font-size:14px">Department: Computer Science · Level: ND 2</p>
+            <!-- Profile Header -->
+            <div class="card" style="margin-bottom:24px;text-align:center;padding:32px 24px">
+                <div style="width:80px;height:80px;border-radius:50%;background:var(--surface-2);margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:32px;color:var(--text-3);border:2px solid var(--border-strong)">
+                    👤
                 </div>
-                <div style="padding:6px 14px;font-size:12px;font-weight:600;border-radius:99px;background:var(--ok-glow);color:var(--ok);border:1px solid oklch(0.72 0.14 160 / 0.3)">Account Active</div>
+                <h2 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0056b3">${esc(username)}</h2>
+                <h3 style="margin:0 0 8px;font-size:18px;font-weight:600">${esc(studentData.fullName)}</h3>
+                <p style="margin:0;color:var(--text-2);font-size:14px;text-transform:uppercase">${esc(studentData.department)}</p>
+            </div>
+
+            <!-- Session & Level -->
+            <div class="card" style="margin-bottom:24px">
+                <div style="display:grid;gap:20px">
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Academic session:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.session)}
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Current semester:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;text-transform:uppercase">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.semester)}
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Current level:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;text-transform:uppercase">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.level)}
+                        </div>
+                    </div>
                 </div>
             </div>
-            <h3 class="section-t">Academic Records</h3>
-            <div class="card">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;padding:4px 0">
+
+            <!-- Sensitive Statuses -->
+            <div class="card" style="margin-bottom:24px">
+                <h3 class="section-t" style="margin-bottom:16px">Cryptographic Statuses</h3>
+                <div style="display:grid;gap:16px">
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">School fees status:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.feesStatus)}
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Course registration status:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.courseReg)}
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Hostel Status:</p>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--text-2)">
+                            <span style="color:#00a8cc">➔</span> ${esc(studentData.hostelStatus)}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Green Alert Box -->
+            <div class="msg ok" style="display:flex;align-items:flex-start;gap:12px;background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:var(--ok)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-top:2px;flex-shrink:0"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                 <div>
-                    <h4 style="margin:0 0 6px;font-size:15px;font-weight:600">2026/2027 Academic Standing</h4>
-                    <p style="margin:0;color:var(--text-2);font-size:13px">Decrypted locally in the client environment.</p>
-                </div>
-                <div style="text-align:right">
-                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-3);margin-bottom:4px;font-weight:600">Status</div>
-                    <div style="font-size:18px;font-weight:600;color:var(--ok)">${esc(plaintext)}</div>
-                </div>
-                </div>
-                <div style="border-top:1px solid var(--border);margin-top:20px;padding-top:20px;display:flex;justify-content:space-between;align-items:center;opacity:0.6">
-                <div>
-                    <h4 style="margin:0 0 6px;font-size:15px;font-weight:600">Semester Result Slip</h4>
-                    <p style="margin:0;color:var(--text-2);font-size:13px">Encrypted at rest.</p>
-                </div>
-                <div style="font-size:12px;font-weight:600;color:var(--text-3);display:flex;align-items:center;gap:6px">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                    Locked
-                </div>
+                    <div style="font-weight:600;margin-bottom:4px">Clearance Verified</div>
+                    <div style="font-size:13px;opacity:0.9">You have completed your school fees payment. Please proceed to register your courses for this semester if you have not.</div>
                 </div>
             </div>`;
             

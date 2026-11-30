@@ -294,3 +294,19 @@ tr:hover td { background: oklch(1 0 0 / 0.02); }
   .split { grid-template-columns: 1fr 1fr; }
   .metrics { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* --- UPDATED LAB GRID --- */
+.lab-container {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .lab-container {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Remove old accordion styles if they conflict */
+.test-accordion { display: none !important; }
