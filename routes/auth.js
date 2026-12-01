@@ -1,66 +1,80 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../db/database'); // Imports the db we created in Phase 2
+const db = require('../db/database');
 
-// 1. REGISTRATION ENDPOINT
+// 1. REGISTER (Handles JAMB -> Matric simulation and Zero-Knowledge storage)
 router.post('/register', (req, res) => {
-    // The browser sends the already-hashed password and encrypted data
-    const { username, password_hash, salt, encrypted_data, iv, integrity_hash } = req.body;
-
-    if (!username || !password_hash || !encrypted_data) {
-        return res.status(400).json({ error: 'Missing cryptographic data' });
-    }
+    const { jamb_number, hmac_index, password_hash, salt, encrypted_data, iv, integrity_hash } = req.body;
 
     try {
-        // Check if user exists
-        const existingUser = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
-        if (existingUser) {
-            return res.status(400).json({ error: 'Matriculation number already exists.' });
+        // Check if the HMAC already exists (student already registered)
+        if (db.prepare('SELECT id FROM users WHERE hmac_index = ?').get(hmac_index)) {
+            return res.status(400).json({ error: 'Student record already exists.' });
         }
 
-        // Insert User
-        const insertUser = db.prepare('INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)');
-        const userResult = insertUser.run(username, password_hash, salt);
+        // SIMULATE THE SCHOOL ADMINISTRATION:
+        // The school takes the JAMB number and generates a Matric Number.
+        // (In a real system, this would query a central registry).
+        // We are hardcoding it for the demo to match the UI.
+        const assignedMatric = "F/ND/24/3210241";
+
+        // Insert blind user record (Only HMAC and Hash)
+        const insertUser = db.prepare('INSERT INTO users (hmac_index, password_hash, salt) VALUES (?, ?, ?)');
+        const userResult = insertUser.run(hmac_index, password_hash, salt);
         const userId = userResult.lastInsertRowid;
 
-        // Insert Record
-        const insertRecord = db.prepare('INSERT INTO records (user_id, record_title, encrypted_data, iv, integrity_hash) VALUES (?, ?, ?, ?, ?)');
-        insertRecord.run(userId, 'Academic Standing', encrypted_data, iv, integrity_hash);
+        // Insert fully encrypted student payload
+        const insertRecord = db.prepare('INSERT INTO records (user_id, encrypted_data, iv, integrity_hash) VALUES (?, ?, ?, ?)');
+        insertRecord.run(userId, encrypted_data, iv, integrity_hash);
 
-        // Log the action
-        db.prepare('INSERT INTO audit_logs (username_attempted, action) VALUES (?, ?)').run(username, 'REGISTRATION_SUCCESS');
+        // Log the registration (using JAMB number for audit)
+        db.prepare('INSERT INTO audit_logs (identifier, action) VALUES (?, ?)').run(jamb_number, 'REGISTRATION_SUCCESS');
 
-        res.status(201).json({ success: true, message: 'Cryptographic record created.' });
+        // Send the assigned Matric Number back to the client to show the student
+        res.status(201).json({ 
+            success: true, 
+            matric_number: assignedMatric 
+        });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Database error' });
+        res.status(500).json({ error: 'Database error during registration.' });
     }
 });
 
-// 2. LOGIN ENDPOINT
-router.post('/login', (req, res) => {
-    const { username, password_hash } = req.body;
-
+// 2. LOGIN INIT (Find user by Matric HMAC)
+router.get('/login-init', (req, res) => {
+    const { hmac } = req.query;
     try {
-        // Find user
-        const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+        const user = db.prepare('SELECT id, salt FROM users WHERE hmac_index = ?').get(hmac);
+        if (!user) {
+            db.prepare('INSERT INTO audit_logs (identifier, action) VALUES (?, ?)').run(hmac || 'UNKNOWN', 'AUTH_FAILED_NO_USER');
+            return res.status(404).json({ error: 'Student record not found.' });
+        }
+        res.json(user);
+    } catch (err) {
+        res.status(500).json({ error: 'Database error during initialization.' });
+    }
+});
+
+// 3. LOGIN VERIFY (Check Hash and Return Encrypted Payload)
+router.post('/login-verify', (req, res) => {
+    const { user_id, password_hash, hmac } = req.body;
+    try {
+        const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user_id);
         
-        // If user doesn't exist OR the hashes don't match
         if (!user || user.password_hash !== password_hash) {
-            db.prepare('INSERT INTO audit_logs (username_attempted, action) VALUES (?, ?)').run(username, 'AUTH_FAILED');
-            return res.status(401).json({ error: 'Invalid credentials. Hash mismatch.' });
+            db.prepare('INSERT INTO audit_logs (identifier, action) VALUES (?, ?)').run(hmac || 'UNKNOWN', 'AUTH_FAILED_BAD_HASH');
+            return res.status(401).json({ error: 'Invalid credentials.' });
         }
 
-        // If successful, get their encrypted record
-        const record = db.prepare('SELECT * FROM records WHERE user_id = ?').get(user.id);
+        const record = db.prepare('SELECT encrypted_data, iv, integrity_hash FROM records WHERE user_id = ?').get(user_id);
+        
+        if (!record) {
+            return res.status(404).json({ error: 'No encrypted record found for this user.' });
+        }
 
-        // Start session
-        req.session.userId = user.id;
-        req.session.username = user.username;
+        db.prepare('INSERT INTO audit_logs (identifier, action) VALUES (?, ?)').run(hmac, 'AUTH_SUCCESS');
 
-        db.prepare('INSERT INTO audit_logs (username_attempted, action) VALUES (?, ?)').run(username, 'AUTH_SUCCESS');
-
-        // Send the ciphertext back to the browser to be decrypted locally!
         res.json({
             success: true,
             encrypted_data: record.encrypted_data,
@@ -68,19 +82,7 @@ router.post('/login', (req, res) => {
             integrity_hash: record.integrity_hash
         });
     } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Database error' });
-    }
-});
-
-// 3. GET SALT ENDPOINT (Required for client-side decryption)
-router.get('/salt/:username', (req, res) => {
-    try {
-        const user = db.prepare('SELECT salt FROM users WHERE username = ?').get(req.params.username);
-        if (!user) return res.status(404).json({ error: 'User not found' });
-        res.json({ salt: user.salt });
-    } catch (err) {
-        res.status(500).json({ error: 'Database error' });
+        res.status(500).json({ error: 'Database error during verification.' });
     }
 });
 

@@ -9,10 +9,31 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 
 window.cryptoMetrics = { hashTimes: [], encTimes: [] };
 
+// UI Helper: Toggle Password Visibility
+function togglePassword(inputId, iconId) {
+    const input = document.getElementById(inputId);
+    const icon = document.getElementById(iconId);
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.style.opacity = '0.5';
+    } else {
+        input.type = 'password';
+        icon.style.opacity = '1';
+    }
+}
+
+// Crypto: Key Derivation (PBKDF2)
 async function deriveKey(password, saltHex) {
     const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unhex(saltHex), iterations: 100000, hash: 'SHA-256' }, keyMaterial, 512);
     return { verifier: hex(bits.slice(0, 32)), aesKeyBits: bits.slice(32) };
+}
+
+// Crypto: HMAC Generation (For Matric Lookup Index)
+async function generateHMAC(text, secret) {
+    const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const signature = await crypto.subtle.sign('HMAC', key, enc.encode(text));
+    return hex(signature);
 }
 
 // --- 2. UI NAVIGATION ---
@@ -38,29 +59,41 @@ document.addEventListener('click', e => {
     }
 });
 
-// --- 3. REGISTRATION (With Auto-Generated Realistic Data) ---
+// --- 3. REGISTRATION (JAMB -> Matric Flow) ---
 document.getElementById('form-register').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = e.target.querySelector('button');
-    btn.textContent = "Generating & Encrypting..."; btn.disabled = true;
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.textContent = "Encrypting Profile..."; btn.disabled = true;
 
-    const username = document.getElementById('r-user').value; // Matric Number
+    const jambNumber = document.getElementById('r-jamb').value;
+    const fullName = document.getElementById('r-name').value;
+    const email = document.getElementById('r-email').value;
+    const phone = document.getElementById('r-phone').value;
+    const department = document.getElementById('r-dept').value;
+    const level = document.getElementById('r-level').value;
     const password = document.getElementById('r-pass').value;
-    
-    // Generate realistic student data
-    const studentData = {
-        fullName: "AJAYI REBECCA",
-        department: "ND (COMPUTER SCIENCE) FULL TIME",
-        session: "2025/2026",
-        semester: "SECOND SEMESTER",
-        level: "ND 2",
+
+    // The school assigns this matric number (hardcoded for demo)
+    const assignedMatric = "F/ND/24/3210241";
+
+    // Tier 1 Highly Sensitive Payload
+    const sensitiveProfile = {
+        jambNumber: jambNumber,
+        matricNumber: assignedMatric,
+        fullName: fullName,
+        email: email,
+        phone: phone,
+        department: department,
+        level: level,
         feesStatus: "PAID COMPLETE",
         courseReg: "REGISTERED",
-        hostelStatus: "NOT APPLIED"
+        hostelStatus: "NOT APPLIED",
+        cgpa: "3.45",
+        medical: "No known allergies",
+        disciplinary: "Clean"
     };
     
-    // We encrypt the entire JSON object
-    const plaintextData = JSON.stringify(studentData);
+    const plaintextData = JSON.stringify(sensitiveProfile);
 
     try {
         const t0 = performance.now();
@@ -68,6 +101,10 @@ document.getElementById('form-register').addEventListener('submit', async (e) =>
         const { verifier, aesKeyBits } = await deriveKey(password, salt);
         window.cryptoMetrics.hashTimes.push(performance.now() - t0);
 
+        // Generate HMAC for the Assigned Matric Number
+        const hmac_index = await generateHMAC(assignedMatric, "super-secret-hmac-key-2026");
+
+        // Encrypt Payload
         const key = await crypto.subtle.importKey('raw', aesKeyBits, { name: 'AES-GCM' }, false, ['encrypt']);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         
@@ -80,15 +117,25 @@ document.getElementById('form-register').addEventListener('submit', async (e) =>
         const response = await fetch('/api/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password_hash: verifier, salt, encrypted_data: hex(ciphertext), iv: hex(iv), integrity_hash })
+            body: JSON.stringify({
+                jamb_number: jambNumber,
+                hmac_index, 
+                password_hash: verifier, 
+                salt,
+                encrypted_data: hex(ciphertext), 
+                iv: hex(iv), 
+                integrity_hash
+            })
         });
 
         const result = await response.json();
         
         if (result.success) {
             document.getElementById('auth-result').innerHTML = `
-                <div class="msg ok" style="margin-top:20px">
-                    <b>✓ Registration Successful.</b> Student profile generated and fully encrypted.
+                <div class="msg ok" style="margin-top:20px; font-size:15px;">
+                    <b>✓ Registration Successful.</b><br>
+                    Your Matriculation Number is: <span style="font-family:var(--mono); background:rgba(0,0,0,0.2); padding:4px 8px; border-radius:4px; color:#fff;">${result.matric_number}</span><br>
+                    <span style="font-size:12px; opacity:0.8; display:block; margin-top:8px;">Use this Matric Number and your password to log in.</span>
                 </div>`;
             e.target.reset();
         } else {
@@ -98,120 +145,56 @@ document.getElementById('form-register').addEventListener('submit', async (e) =>
         console.error(err);
         document.getElementById('auth-result').innerHTML = `<div class="msg bad" style="margin-top:20px">Cryptographic Error.</div>`;
     } finally {
-        btn.textContent = "Encrypt & Store Record"; btn.disabled = false;
+        btn.textContent = "Encrypt & Register Student"; btn.disabled = false;
     }
 });
 
-// --- 4. LOGIN & DECRYPTION ---
+// --- 4. LOGIN (Matric -> Decrypt Flow) ---
 document.getElementById('form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = e.target.querySelector('button');
+    const btn = e.target.querySelector('button[type="submit"]');
     btn.textContent = "Authenticating..."; btn.disabled = true;
 
-    const username = document.getElementById('l-user').value;
+    const matric = document.getElementById('l-user').value;
     const password = document.getElementById('l-pass').value;
 
     try {
         const t0 = performance.now();
-        const saltRes = await fetch(`/api/salt/${username}`);
-        if (!saltRes.ok) throw new Error("User not found.");
-        const { salt } = await saltRes.json();
+        // Generate HMAC for lookup
+        const hmac_index = await generateHMAC(matric, "super-secret-hmac-key-2026");
+        
+        // Fetch Salt & User ID
+        const saltRes = await fetch(`/api/login-init?hmac=${hmac_index}`);
+        if (!saltRes.ok) throw new Error("Student record not found.");
+        const userData = await saltRes.json();
 
-        const { verifier, aesKeyBits } = await deriveKey(password, salt);
+        // Derive Key & Verify
+        const { verifier, aesKeyBits } = await deriveKey(password, userData.salt);
         window.cryptoMetrics.hashTimes.push(performance.now() - t0);
 
-        const loginRes = await fetch('/api/login', {
+        const loginRes = await fetch('/api/login-verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password_hash: verifier })
+            body: JSON.stringify({ user_id: userData.id, password_hash: verifier, hmac: hmac_index })
         });
 
         const loginData = await loginRes.json();
         
         if (loginData.success) {
+            // Verify Integrity
             const computedHash = await sha256(unhex(loginData.encrypted_data));
             if (computedHash !== loginData.integrity_hash) {
-                throw new Error("INTEGRITY FAILURE: The database record has been tampered with. Decryption refused.");
+                throw new Error("INTEGRITY FAILURE: Tier 1 record tampered with.");
             }
 
+            // Decrypt Payload
             const key = await crypto.subtle.importKey('raw', aesKeyBits, { name: 'AES-GCM' }, false, ['decrypt']);
             const plaintextBuffer = await crypto.subtle.decrypt(
                 { name: 'AES-GCM', iv: unhex(loginData.iv) }, key, unhex(loginData.encrypted_data)
             );
-            
-            // Decode the JSON object
-            const studentData = JSON.parse(dec.decode(plaintextBuffer));
+            const profile = JSON.parse(dec.decode(plaintextBuffer));
 
-            // Render the new YABATECH-style Dashboard
-            document.getElementById('dash-body').innerHTML = `
-            <!-- Profile Header -->
-            <div class="card" style="margin-bottom:24px;text-align:center;padding:32px 24px">
-                <div style="width:80px;height:80px;border-radius:50%;background:var(--surface-2);margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:32px;color:var(--text-3);border:2px solid var(--border-strong)">
-                    👤
-                </div>
-                <h2 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0056b3">${esc(username)}</h2>
-                <h3 style="margin:0 0 8px;font-size:18px;font-weight:600">${esc(studentData.fullName)}</h3>
-                <p style="margin:0;color:var(--text-2);font-size:14px;text-transform:uppercase">${esc(studentData.department)}</p>
-            </div>
-
-            <!-- Session & Level -->
-            <div class="card" style="margin-bottom:24px">
-                <div style="display:grid;gap:20px">
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Academic session:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.session)}
-                        </div>
-                    </div>
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Current semester:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;text-transform:uppercase">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.semester)}
-                        </div>
-                    </div>
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Current level:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;text-transform:uppercase">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.level)}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Sensitive Statuses -->
-            <div class="card" style="margin-bottom:24px">
-                <h3 class="section-t" style="margin-bottom:16px">Cryptographic Statuses</h3>
-                <div style="display:grid;gap:16px">
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">School fees status:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.feesStatus)}
-                        </div>
-                    </div>
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Course registration status:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.courseReg)}
-                        </div>
-                    </div>
-                    <div>
-                        <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Hostel Status:</p>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--text-2)">
-                            <span style="color:#00a8cc">➔</span> ${esc(studentData.hostelStatus)}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Green Alert Box -->
-            <div class="msg ok" style="display:flex;align-items:flex-start;gap:12px;background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:var(--ok)">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-top:2px;flex-shrink:0"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-                <div>
-                    <div style="font-weight:600;margin-bottom:4px">Clearance Verified</div>
-                    <div style="font-size:13px;opacity:0.9">You have completed your school fees payment. Please proceed to register your courses for this semester if you have not.</div>
-                </div>
-            </div>`;
-            
+            renderDashboard(profile);
             show('dash');
             e.target.reset();
         } else {
@@ -223,5 +206,47 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
         btn.textContent = "Authenticate & Decrypt"; btn.disabled = false;
     }
 });
+
+// --- 5. DASHBOARD RENDERER ---
+function renderDashboard(profile) {
+    document.getElementById('dash-body').innerHTML = `
+    <div class="card" style="margin-bottom:24px;text-align:center;padding:32px 24px">
+        <div style="width:80px;height:80px;border-radius:50%;background:var(--surface-2);margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:32px;color:var(--text-3);border:2px solid var(--border-strong)">👤</div>
+        <h2 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#0056b3">${esc(profile.matricNumber)}</h2>
+        <h3 style="margin:0 0 8px;font-size:18px;font-weight:600">${esc(profile.fullName)}</h3>
+        <p style="margin:0;color:var(--text-2);font-size:14px;text-transform:uppercase">${esc(profile.department)}</p>
+    </div>
+
+    <div class="card" style="margin-bottom:24px">
+        <h3 class="section-t" style="margin-bottom:16px">Student Bio-Data </h3>
+        <div style="display:grid;gap:12px; font-size:14px;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:8px;"><span style="color:var(--text-2);">Email:</span> <span>${esc(profile.email)}</span></div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:8px;"><span style="color:var(--text-2);">Phone:</span> <span>${esc(profile.phone)}</span></div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:8px;"><span style="color:var(--text-2);">Level:</span> <span style="font-weight:600;text-transform:uppercase">${esc(profile.level)}</span></div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px">
+        <h3 class="section-t" style="margin-bottom:16px;color:var(--ok);">Clearance Status</h3>
+        <div style="display:grid;gap:16px">
+            <div>
+                <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">School Fees:</p>
+                <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">➔ ${esc(profile.feesStatus)}</div>
+            </div>
+            <div>
+                <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">CGPA:</p>
+                <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">➔ ${esc(profile.cgpa)}</div>
+            </div>
+            <div>
+                <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Medical Record:</p>
+                <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">➔ ${esc(profile.medical)}</div>
+            </div>
+             <div>
+                <p style="margin:0 0 4px;color:var(--text-2);font-size:13px">Disciplinary Record:</p>
+                <div style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--ok)">➔ ${esc(profile.disciplinary)}</div>
+            </div>
+        </div>
+    </div>`;
+}
 
 document.addEventListener('DOMContentLoaded', () => { show('auth'); });

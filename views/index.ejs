@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Secure Student Portal · Cryptographic Verification Blueprint</title>
-<!-- Link to our separated CSS file -->
+<title>Secure Student Portal · Zero-Knowledge Verification</title>
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -19,7 +18,7 @@
   </div>
   <div class="header-status">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-    Client-Side Encryption
+    Zero-Knowledge Protocol
   </div>
 </header>
 
@@ -36,39 +35,79 @@
   </nav>
 
   <main>
+    <!-- SCREEN 01: AUTHENTICATION -->
     <section class="screen" id="auth">
       <div class="head">
         <span class="no">01</span>
         <h1>Authentication & Data Encryption</h1>
-        <p>Registration and authentication occur within the client environment. The server only receives cryptographic hashes, ciphertext, and integrity digests.</p>
+        <p>Registration and authentication occur within the client environment. The server only receives cryptographic hashes and ciphertext.</p>
       </div>
+      
       <div class="stack">
         <div class="card">
           <div class="tabs">
             <button class="tab on" data-tab="register">Student Registration</button>
             <button class="tab" data-tab="login">Portal Login</button>
           </div>
+          
+          <!-- REGISTRATION FORM -->
           <form id="form-register" autocomplete="off">
-            <label for="r-user">JAMB Registration Number</label>
-            <input id="r-user" placeholder="e.g., 202612345678AB" required>
-            <label for="r-pass">Create Password</label>
-            <input id="r-pass" type="password" placeholder="Minimum 6 characters" required>
-            <label for="r-fee">Academic Standing</label>
-            <input id="r-fee" value="Cleared for 2026/2027 Session" required>
-            <button class="btn primary" type="submit">Encrypt & Store Record</button>
+            <label>JAMB Registration Number</label>
+            <input id="r-jamb" value="202612345678AB" required placeholder="e.g., 202612345678AB">
+
+            <label>Full Name</label>
+            <input id="r-name" value="AJAYI REBECCA" required>
+
+            <label>Email Address</label>
+            <input id="r-email" type="email" value="ajayi.rebecca@example.com" required>
+
+            <label>Phone Number</label>
+            <input id="r-phone" type="tel" value="08012345678" required>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+                <div>
+                    <label>Department</label>
+                    <input id="r-dept" value="ND (COMPUTER SCIENCE) FULL TIME" readonly style="opacity:0.6; cursor:not-allowed;">
+                </div>
+                <div>
+                    <label>Level</label>
+                    <input id="r-level" value="ND 2" readonly style="opacity:0.6; cursor:not-allowed;">
+                </div>
+            </div>
+
+            <label>Create Password</label>
+            <div style="position:relative;">
+                <input id="r-pass" type="password" placeholder="Minimum 6 characters" required style="padding-right: 40px;">
+                <button type="button" onclick="togglePassword('r-pass', 'eye-reg')" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text-2); cursor:pointer; padding:0;">
+                    <svg id="eye-reg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                </button>
+            </div>
+
+            <button class="btn primary" type="submit" style="margin-top:24px;">Encrypt & Register Student</button>
           </form>
+
+          <!-- LOGIN FORM -->
           <form id="form-login" hidden autocomplete="off">
-            <label for="l-user">Matriculation Number / JAMB No.</label>
-            <input id="l-user" placeholder="e.g., 202612345678AB" required>
-            <label for="l-pass">Password</label>
-            <input id="l-pass" type="password" placeholder="Enter password" required>
-            <button class="btn primary" type="submit">Authenticate & Decrypt</button>
+              <label>Matriculation Number</label>
+              <input id="l-user" placeholder="e.g., F/ND/24/3210241" required>
+              <span style="display:block; font-size:12px; color:var(--text-3); margin-top:6px; margin-bottom:16px;">Use the Matric Number assigned to you after registration.</span>
+            
+            <label>Password</label>
+            <div style="position:relative;">
+                <input id="l-pass" type="password" placeholder="Enter password" required style="padding-right: 40px;">
+                <button type="button" onclick="togglePassword('l-pass', 'eye-log')" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text-2); cursor:pointer; padding:0;">
+                    <svg id="eye-log" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                </button>
+            </div>
+            
+            <button class="btn primary" type="submit" style="margin-top:24px;">Authenticate & Decrypt</button>
           </form>
         </div>
         <div id="auth-result"></div>
       </div>
     </section>
 
+    <!-- SCREEN 02: DASHBOARD -->
     <section class="screen" id="dash">
       <div class="head">
         <span class="no">02</span>
@@ -78,20 +117,22 @@
       <div id="dash-body"></div>
     </section>
 
+    <!-- SCREEN 03: DATABASE EXPLORER -->
     <section class="screen" id="db">
       <div class="head">
         <span class="no">03</span>
         <h1>Database Explorer</h1>
-        <p>Direct representation of server-side storage. Demonstrates the absence of plaintext data.</p>
+        <p>Direct representation of server-side storage. Notice the absence of Names and Matric Numbers.</p>
       </div>
       <div class="stack" id="db-body"></div>
     </section>
 
+    <!-- SCREEN 04: SECURITY LAB -->
     <section class="screen" id="lab">
       <div class="head">
         <span class="no">04</span>
         <h1>Security Laboratory</h1>
-        <p>Execute controlled experiments to validate system resilience against active and passive attacks.</p>
+        <p>Execute controlled experiments to validate system resilience.</p>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px">
         <span class="hint" id="lab-prog" style="margin:0;font-size:13px;color:var(--text-2)"></span>
@@ -100,6 +141,7 @@
       <div class="lab-container" id="lab-body"></div>
     </section>
 
+    <!-- SCREEN 05: PERFORMANCE & AUDIT -->
     <section class="screen" id="perf">
       <div class="head">
         <span class="no">05</span>
@@ -119,7 +161,6 @@
   <button data-go="perf">Audit</button>
 </nav>
 
-<!-- Load Scripts in this exact order -->
 <script src="/js/ui.js"></script>
 <script src="/js/lab.js"></script>
 <script src="/js/client-crypto.js"></script>
