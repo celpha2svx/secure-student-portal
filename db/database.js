@@ -6,7 +6,7 @@ const db = new Database(dbPath);
 
 db.pragma('foreign_keys = ON');
 
-// We recreate the tables to ensure the Zero-Knowledge schema is clean
+// We drop and recreate to apply the new decryption_key_hash column
 db.exec(`
   DROP TABLE IF EXISTS records;
   DROP TABLE IF EXISTS users;
@@ -14,15 +14,16 @@ db.exec(`
 
   CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    hmac_index TEXT UNIQUE NOT NULL,     -- Hashed Matric Number (for lookup)
-    password_hash TEXT NOT NULL,         -- Hashed Password (Tier 2)
+    hmac_index TEXT UNIQUE NOT NULL,     -- HMAC of the Matric Number
+    password_hash TEXT NOT NULL,         -- PBKDF2 Hash of the Password
+    decryption_key_hash TEXT NOT NULL,   -- SHA-256 Hash of the Decryption Key
     salt TEXT NOT NULL
   );
 
   CREATE TABLE records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
-    encrypted_data TEXT NOT NULL,        -- AES-GCM Encrypted JSON Payload (Tier 1)
+    encrypted_data TEXT NOT NULL,        -- AES-GCM Encrypted JSON Payload
     iv TEXT NOT NULL,
     integrity_hash TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -30,11 +31,11 @@ db.exec(`
 
   CREATE TABLE audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    identifier TEXT,                     -- HMAC or JAMB number
+    identifier TEXT,
     action TEXT NOT NULL,
     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 `);
 
-console.log("✅ Zero-Knowledge Database schema recreated successfully.");
+console.log("✅ Database updated: Added decryption_key_hash and cleared old data.");
 module.exports = db;
